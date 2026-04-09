@@ -1,0 +1,8 @@
+aws_region       = "eu-west-1"
+environment_name = "test"
+
+tags = {
+  managed-by  = "terraform"
+  project     = "instechsandbox-eudi"
+  environment = "test"
+}

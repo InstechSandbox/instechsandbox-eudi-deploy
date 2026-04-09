@@ -26,3 +26,9 @@ Application repositories publish artifacts. This repository deploys them.
 - `.github`: reusable workflow primitives for validation, packaging, and shared publication blocks
 - application repositories: thin caller workflows for validation, packaging, and artifact publication
 - `instechsandbox-eudi-deploy`: infrastructure planning, environment deployment, smoke checks, and rollback flows
+
+## IaC Tooling
+
+Phase 1 uses Terraform in this repository for AWS infrastructure as code.
+
+That choice keeps the executable environment model in one place and avoids embedding AWS environment logic in `.github` or the application repositories.

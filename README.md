@@ -8,6 +8,8 @@ This repository owns the AWS `test` environment definition and the workflows tha
 
 It should consume published artifact references from the application repositories rather than rebuilding application artifacts locally.
 
+For phase 1, Terraform is the chosen infrastructure as code toolchain for this repository.
+
 ## Repository Boundaries
 
 This repository owns:
@@ -42,3 +44,11 @@ Deployment workflows in this repository should then consume those published refe
 - `iac/environments/test`: phase-1 AWS `test` environment composition
 - `deploy/manifests/test`: deployable component manifests keyed by environment
 - `deploy/scripts`: thin deploy and smoke helper scripts when a workflow needs them
+
+## Current Baseline
+
+The initial baseline in this repository now includes:
+
+- a Terraform root for the shared AWS `test` environment
+- a Terraform module that defines the first shared platform resources for phase 1
+- repository-local workflow scaffolding for Terraform validation and deployment planning

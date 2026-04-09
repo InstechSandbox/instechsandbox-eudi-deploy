@@ -1,0 +1,30 @@
+{
+  "environment": "test",
+  "components": [
+    {
+      "name": "issuer-auth-server",
+      "artifact_kind": "container-image",
+      "artifact_ref": "pending://test/eudi-srv-issuer-oidc-py"
+    },
+    {
+      "name": "issuer-backend",
+      "artifact_kind": "container-image",
+      "artifact_ref": "pending://test/eudi-srv-web-issuing-eudiw-py"
+    },
+    {
+      "name": "issuer-frontend",
+      "artifact_kind": "container-image",
+      "artifact_ref": "pending://test/eudi-srv-web-issuing-frontend-eudiw-py"
+    },
+    {
+      "name": "verifier-backend",
+      "artifact_kind": "container-image",
+      "artifact_ref": "pending://test/av-srv-web-verifier-endpoint-23220-4-kt"
+    },
+    {
+      "name": "verifier-ui",
+      "artifact_kind": "container-image",
+      "artifact_ref": "pending://test/eudi-web-verifier"
+    }
+  ]
+}

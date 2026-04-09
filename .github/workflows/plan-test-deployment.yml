@@ -1,0 +1,43 @@
+name: Plan Test Deployment
+
+on:
+  workflow_dispatch:
+    inputs:
+      manifest-path:
+        description: Deployment manifest to inspect.
+        required: false
+        default: deploy/manifests/test/test-environment.json
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Render deployment plan summary
+        env:
+          MANIFEST_PATH: ${{ inputs.manifest-path }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          manifest_path = Path(os.environ["MANIFEST_PATH"])
+          if not manifest_path.exists():
+              raise SystemExit(f"Manifest not found: {manifest_path}")
+
+          data = json.loads(manifest_path.read_text())
+          summary_path = Path(os.environ["GITHUB_STEP_SUMMARY"])
+          with summary_path.open("a", encoding="utf-8") as handle:
+              handle.write("## Test Deployment Plan\n\n")
+              handle.write(f"- Environment: {data['environment']}\n")
+              handle.write(f"- Manifest: {manifest_path}\n")
+              handle.write("- Components:\n")
+              for component in data.get("components", []):
+                  handle.write(
+                      f"  - {component['name']}: {component['artifact_ref']} ({component['artifact_kind']})\n"
+                  )
+          PY

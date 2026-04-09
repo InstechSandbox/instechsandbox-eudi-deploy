@@ -1,0 +1,29 @@
+name: Infrastructure Check
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  terraform-check:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Check Terraform formatting
+        run: terraform fmt -check -recursive
+
+      - name: Initialize test environment module
+        working-directory: iac/environments/test
+        run: terraform init -backend=false
+
+      - name: Validate test environment module
+        working-directory: iac/environments/test
+        run: terraform validate
