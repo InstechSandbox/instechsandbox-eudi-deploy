@@ -31,8 +31,8 @@ variable "tags" {
   description = "Common AWS tags for the phase-1 environment."
   type        = map(string)
   default = {
-    managed-by = "terraform"
-    project    = "instechsandbox-eudi"
+    managed-by  = "terraform"
+    project     = "instechsandbox-eudi"
     environment = "test"
   }
 }
