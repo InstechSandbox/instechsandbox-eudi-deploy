@@ -76,6 +76,22 @@ At the current baseline, that workflow is explicitly a bootstrap path:
 
 That is sufficient for the first shared-environment foundation deployment, while still allowing a controlled transition to remote state once the backend resources exist.
 
+## Test Runtime Scaffold
+
+The repository now also includes a separate Terraform runtime root in `iac/environments/test-runtime` plus a `deploy-test-runtime` workflow.
+
+This runtime scaffold intentionally consumes immutable image references from the deployment manifest and creates only the lowest-cost runtime prerequisites needed for the next deployment step:
+
+- a dedicated VPC for the shared `test` runtime layer
+- two public subnets and Internet routing
+- a shared ECS service security group
+- ECS task execution and task roles
+- ECS task definitions and ECS services for the five phase-1 components
+
+By default, the workflow renders Terraform variables from the deployment manifest and applies the ECS services with `desired_count = 0` for every component.
+
+That means the runtime scaffold is real and reviewable, but does not start always-on application tasks until the runtime configuration and secret contract for each service is intentionally wired.
+
 ## Recommended First Cloud Step
 
 The recommended first cloud step for a blank AWS account is now documented in [docs/AWS_Account_Bootstrap.md](docs/AWS_Account_Bootstrap.md).

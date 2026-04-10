@@ -1,0 +1,192 @@
+name: Deploy Test Runtime Scaffold
+
+on:
+  workflow_dispatch:
+    inputs:
+      aws-region:
+        description: AWS region for the shared test runtime scaffold.
+        required: false
+        default: eu-west-1
+      aws-role-arn:
+        description: AWS IAM role ARN to assume through GitHub OIDC.
+        required: true
+        default: ''
+      runtime-backend-bucket:
+        description: S3 bucket for the runtime Terraform state.
+        required: true
+        default: ''
+      runtime-backend-key:
+        description: S3 object key for the runtime Terraform state.
+        required: false
+        default: iac/environments/test-runtime/terraform.tfstate
+      runtime-backend-dynamodb-table:
+        description: Optional DynamoDB table for runtime Terraform state locking.
+        required: false
+        default: ''
+      foundation-state-bucket:
+        description: S3 bucket holding the foundation Terraform state.
+        required: true
+        default: ''
+      foundation-state-key:
+        description: S3 object key for the foundation Terraform state.
+        required: false
+        default: iac/environments/test/terraform.tfstate
+      manifest-path:
+        description: Deployment manifest to consume.
+        required: false
+        default: deploy/manifests/test/test-environment.json
+      issuer-auth-server-ref:
+        description: Optional immutable image reference for issuer auth server.
+        required: false
+        default: ''
+      issuer-backend-ref:
+        description: Optional immutable image reference for issuer backend.
+        required: false
+        default: ''
+      issuer-frontend-ref:
+        description: Optional immutable image reference for issuer frontend.
+        required: false
+        default: ''
+      verifier-backend-ref:
+        description: Optional immutable image reference for verifier backend.
+        required: false
+        default: ''
+      verifier-ui-ref:
+        description: Optional immutable image reference for verifier UI.
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      TF_IN_AUTOMATION: true
+      TF_INPUT: false
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Resolve runtime manifest path
+        id: manifest
+        env:
+          INPUT_MANIFEST_PATH: ${{ inputs.manifest-path }}
+          ISSUER_AUTH_SERVER_REF: ${{ inputs.issuer-auth-server-ref }}
+          ISSUER_BACKEND_REF: ${{ inputs.issuer-backend-ref }}
+          ISSUER_FRONTEND_REF: ${{ inputs.issuer-frontend-ref }}
+          VERIFIER_BACKEND_REF: ${{ inputs.verifier-backend-ref }}
+          VERIFIER_UI_REF: ${{ inputs.verifier-ui-ref }}
+        run: |
+          generated_manifest="$RUNNER_TEMP/test-runtime.generated.json"
+
+          if [[ -n "$ISSUER_AUTH_SERVER_REF" || -n "$ISSUER_BACKEND_REF" || -n "$ISSUER_FRONTEND_REF" || -n "$VERIFIER_BACKEND_REF" || -n "$VERIFIER_UI_REF" ]]; then
+            python3 deploy/scripts/render_test_environment_manifest.py \
+              --output "$generated_manifest" \
+              --base-manifest "$INPUT_MANIFEST_PATH" \
+              --issuer-auth-server-ref "$ISSUER_AUTH_SERVER_REF" \
+              --issuer-backend-ref "$ISSUER_BACKEND_REF" \
+              --issuer-frontend-ref "$ISSUER_FRONTEND_REF" \
+              --verifier-backend-ref "$VERIFIER_BACKEND_REF" \
+              --verifier-ui-ref "$VERIFIER_UI_REF"
+            echo "manifest-path=$generated_manifest" >> "$GITHUB_OUTPUT"
+            echo "manifest-source=workflow-inputs" >> "$GITHUB_OUTPUT"
+          else
+            echo "manifest-path=$INPUT_MANIFEST_PATH" >> "$GITHUB_OUTPUT"
+            echo "manifest-source=repository-file" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Render runtime tfvars
+        env:
+          MANIFEST_PATH: ${{ steps.manifest.outputs.manifest-path }}
+        run: |
+          python3 deploy/scripts/render_test_runtime_tfvars.py \
+            --manifest "$MANIFEST_PATH" \
+            --output "$RUNNER_TEMP/test-runtime.auto.tfvars.json"
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: ${{ inputs.aws-region }}
+          role-to-assume: ${{ inputs.aws-role-arn }}
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Check Terraform formatting
+        run: terraform fmt -check -recursive iac/environments/test-runtime iac/modules/test_runtime
+
+      - name: Initialize runtime scaffold root
+        working-directory: iac/environments/test-runtime
+        run: |
+          init_args=(
+            -backend-config="bucket=${{ inputs.runtime-backend-bucket }}"
+            -backend-config="key=${{ inputs.runtime-backend-key }}"
+            -backend-config="region=${{ inputs.aws-region }}"
+            -backend-config="encrypt=true"
+          )
+
+          if [[ -n "${{ inputs.runtime-backend-dynamodb-table }}" ]]; then
+            init_args+=("-backend-config=dynamodb_table=${{ inputs.runtime-backend-dynamodb-table }}")
+          fi
+
+          terraform init "${init_args[@]}"
+
+      - name: Validate runtime scaffold root
+        working-directory: iac/environments/test-runtime
+        run: terraform validate
+
+      - name: Plan runtime scaffold deployment
+        working-directory: iac/environments/test-runtime
+        run: |
+          terraform plan \
+            -out=tfplan \
+            -var aws_region=${{ inputs.aws-region }} \
+            -var foundation_state_bucket=${{ inputs.foundation-state-bucket }} \
+            -var foundation_state_key=${{ inputs.foundation-state-key }} \
+            -var foundation_state_region=${{ inputs.aws-region }} \
+            -var-file="$RUNNER_TEMP/test-runtime.auto.tfvars.json"
+
+      - name: Apply runtime scaffold deployment
+        working-directory: iac/environments/test-runtime
+        run: terraform apply -auto-approve tfplan
+
+      - name: Capture Terraform outputs
+        working-directory: iac/environments/test-runtime
+        run: terraform output -json > terraform-outputs.json
+
+      - name: Upload runtime scaffold outputs
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-runtime-outputs
+          path: iac/environments/test-runtime/terraform-outputs.json
+          if-no-files-found: warn
+
+      - name: Report runtime scaffold summary
+        working-directory: iac/environments/test-runtime
+        env:
+          MANIFEST_SOURCE: ${{ steps.manifest.outputs.manifest-source }}
+          AWS_REGION: ${{ inputs.aws-region }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          outputs = json.loads(Path("terraform-outputs.json").read_text(encoding="utf-8"))
+
+          def value(name):
+              return outputs.get(name, {}).get("value")
+
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as handle:
+              handle.write("## Test Runtime Scaffold\n\n")
+              handle.write(f"- AWS region: {os.environ['AWS_REGION']}\n")
+              handle.write(f"- Manifest source: {os.environ['MANIFEST_SOURCE']}\n")
+              handle.write(f"- Runtime VPC: {value('runtime_vpc_id')}\n")
+              handle.write(f"- Public subnets: {value('runtime_public_subnet_ids')}\n")
+              handle.write(f"- Service security group: {value('runtime_service_security_group_id')}\n")
+              handle.write(f"- ECS services: {value('runtime_ecs_service_names')}\n")
+          PY
