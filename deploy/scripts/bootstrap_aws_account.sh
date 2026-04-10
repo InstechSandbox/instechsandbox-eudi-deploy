@@ -210,6 +210,7 @@ write_deploy_policy() {
         "ec2:DescribeRouteTables",
         "ec2:DescribeSecurityGroups",
         "ec2:DescribeSubnets",
+        "ec2:DescribeVpcAttribute",
         "ec2:DescribeVpcs",
         "ec2:ModifyVpcAttribute",
         "ec2:DetachInternetGateway",
