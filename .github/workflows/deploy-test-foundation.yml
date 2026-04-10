@@ -1,0 +1,180 @@
+name: Deploy Test Foundation
+
+on:
+  workflow_dispatch:
+    inputs:
+      aws-region:
+        description: AWS region for the shared test environment.
+        required: false
+        default: eu-west-1
+      aws-role-arn:
+        description: AWS IAM role ARN to assume through GitHub OIDC.
+        required: true
+        default: ''
+      backend-bucket:
+        description: Optional S3 bucket for Terraform remote state.
+        required: false
+        default: ''
+      backend-key:
+        description: Optional S3 object key for Terraform remote state.
+        required: false
+        default: iac/environments/test/terraform.tfstate
+      backend-dynamodb-table:
+        description: Optional DynamoDB table for Terraform state locking.
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      TF_IN_AUTOMATION: true
+      TF_INPUT: false
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Resolve AWS settings
+        id: aws
+        env:
+          INPUT_AWS_REGION: ${{ inputs.aws-region }}
+          INPUT_AWS_ROLE_ARN: ${{ inputs.aws-role-arn }}
+          INPUT_BACKEND_BUCKET: ${{ inputs.backend-bucket }}
+          INPUT_BACKEND_KEY: ${{ inputs.backend-key }}
+          INPUT_BACKEND_DYNAMODB_TABLE: ${{ inputs.backend-dynamodb-table }}
+        run: |
+          aws_region="${INPUT_AWS_REGION:-eu-west-1}"
+          aws_role_arn="${INPUT_AWS_ROLE_ARN:-}"
+          backend_bucket="${INPUT_BACKEND_BUCKET:-}"
+          backend_key="${INPUT_BACKEND_KEY:-iac/environments/test/terraform.tfstate}"
+          backend_dynamodb_table="${INPUT_BACKEND_DYNAMODB_TABLE:-}"
+
+          if [[ -z "$aws_role_arn" ]]; then
+            echo "Missing AWS role ARN. Provide workflow_dispatch input aws-role-arn." >&2
+            exit 1
+          fi
+
+          echo "aws-region=$aws_region" >> "$GITHUB_OUTPUT"
+          echo "aws-role-arn=$aws_role_arn" >> "$GITHUB_OUTPUT"
+          echo "backend-bucket=$backend_bucket" >> "$GITHUB_OUTPUT"
+          echo "backend-key=$backend_key" >> "$GITHUB_OUTPUT"
+          echo "backend-dynamodb-table=$backend_dynamodb_table" >> "$GITHUB_OUTPUT"
+
+          if [[ -n "$backend_bucket" ]]; then
+            echo "backend-mode=remote-s3" >> "$GITHUB_OUTPUT"
+          else
+            echo "backend-mode=local-bootstrap" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: ${{ steps.aws.outputs.aws-region }}
+          role-to-assume: ${{ steps.aws.outputs.aws-role-arn }}
+
+      - name: Set up Terraform
+        uses: hashicorp/setup-terraform@v3
+
+      - name: Check Terraform formatting
+        run: terraform fmt -check -recursive
+
+      - name: Initialize test environment module with local bootstrap state
+        if: steps.aws.outputs.backend-mode == 'local-bootstrap'
+        working-directory: iac/environments/test
+        run: terraform init -backend=false
+
+      - name: Initialize test environment module with S3 backend
+        if: steps.aws.outputs.backend-mode == 'remote-s3'
+        working-directory: iac/environments/test
+        run: |
+          init_args=(
+            -backend-config="bucket=${{ steps.aws.outputs.backend-bucket }}"
+            -backend-config="key=${{ steps.aws.outputs.backend-key }}"
+            -backend-config="region=${{ steps.aws.outputs.aws-region }}"
+            -backend-config="encrypt=true"
+          )
+
+          if [[ -n "${{ steps.aws.outputs.backend-dynamodb-table }}" ]]; then
+            init_args+=("-backend-config=dynamodb_table=${{ steps.aws.outputs.backend-dynamodb-table }}")
+          fi
+
+          terraform init "${init_args[@]}"
+
+      - name: Validate test environment module
+        working-directory: iac/environments/test
+        run: terraform validate
+
+      - name: Plan test foundation deployment
+        working-directory: iac/environments/test
+        run: terraform plan -out=tfplan -var aws_region=${{ steps.aws.outputs.aws-region }}
+
+      - name: Apply test foundation deployment
+        working-directory: iac/environments/test
+        run: terraform apply -auto-approve tfplan
+
+      - name: Capture Terraform outputs
+        working-directory: iac/environments/test
+        run: |
+          terraform output -json > terraform-outputs.json
+
+      - name: Upload local Terraform state and outputs
+        if: steps.aws.outputs.backend-mode == 'local-bootstrap'
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-foundation-bootstrap-state
+          path: |
+            iac/environments/test/terraform.tfstate
+            iac/environments/test/terraform.tfstate.backup
+            iac/environments/test/terraform-outputs.json
+          if-no-files-found: warn
+
+      - name: Upload Terraform outputs
+        if: steps.aws.outputs.backend-mode == 'remote-s3'
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-foundation-outputs
+          path: iac/environments/test/terraform-outputs.json
+          if-no-files-found: warn
+
+      - name: Report deployment summary
+        working-directory: iac/environments/test
+        env:
+          BACKEND_MODE: ${{ steps.aws.outputs.backend-mode }}
+          BACKEND_BUCKET: ${{ steps.aws.outputs.backend-bucket }}
+          BACKEND_KEY: ${{ steps.aws.outputs.backend-key }}
+          BACKEND_DYNAMODB_TABLE: ${{ steps.aws.outputs.backend-dynamodb-table }}
+          AWS_REGION: ${{ steps.aws.outputs.aws-region }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          outputs_path = Path("terraform-outputs.json")
+          outputs = json.loads(outputs_path.read_text(encoding="utf-8")) if outputs_path.exists() else {}
+
+          def value(name):
+              return outputs.get(name, {}).get("value")
+
+          summary_path = Path(os.environ["GITHUB_STEP_SUMMARY"])
+          with summary_path.open("a", encoding="utf-8") as handle:
+              handle.write("## Test Foundation Deployment\n\n")
+              handle.write(f"- AWS region: {os.environ['AWS_REGION']}\n")
+              handle.write(f"- Terraform backend: {os.environ['BACKEND_MODE']}\n")
+              if os.environ["BACKEND_MODE"] == "remote-s3":
+                  handle.write(f"- Backend bucket: {os.environ['BACKEND_BUCKET']}\n")
+                  handle.write(f"- Backend key: {os.environ['BACKEND_KEY']}\n")
+                  if os.environ["BACKEND_DYNAMODB_TABLE"]:
+                      handle.write(f"- Backend lock table: {os.environ['BACKEND_DYNAMODB_TABLE']}\n")
+                  handle.write("- Uploaded artifacts: terraform-outputs.json\n")
+              else:
+                  handle.write("- Uploaded artifacts: terraform.tfstate, terraform-outputs.json\n")
+              handle.write("- ECS cluster: {}\n".format(value("ecs_cluster_name")))
+              handle.write("- ECR repositories: {}\n".format(value("ecr_repository_names")))
+              handle.write("- CloudWatch log groups: {}\n".format(value("cloudwatch_log_group_names")))
+          PY

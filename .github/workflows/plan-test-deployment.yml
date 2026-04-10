@@ -7,6 +7,26 @@ on:
         description: Deployment manifest to inspect.
         required: false
         default: deploy/manifests/test/test-environment.json
+      issuer-auth-server-ref:
+        description: Optional immutable image reference for issuer auth server.
+        required: false
+        default: ''
+      issuer-backend-ref:
+        description: Optional immutable image reference for issuer backend.
+        required: false
+        default: ''
+      issuer-frontend-ref:
+        description: Optional immutable image reference for issuer frontend.
+        required: false
+        default: ''
+      verifier-backend-ref:
+        description: Optional immutable image reference for verifier backend.
+        required: false
+        default: ''
+      verifier-ui-ref:
+        description: Optional immutable image reference for verifier UI.
+        required: false
+        default: ''
 
 jobs:
   plan:
@@ -16,9 +36,45 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
 
+      - name: Resolve manifest path
+        id: manifest
+        env:
+          INPUT_MANIFEST_PATH: ${{ inputs.manifest-path }}
+          ISSUER_AUTH_SERVER_REF: ${{ inputs.issuer-auth-server-ref }}
+          ISSUER_BACKEND_REF: ${{ inputs.issuer-backend-ref }}
+          ISSUER_FRONTEND_REF: ${{ inputs.issuer-frontend-ref }}
+          VERIFIER_BACKEND_REF: ${{ inputs.verifier-backend-ref }}
+          VERIFIER_UI_REF: ${{ inputs.verifier-ui-ref }}
+        run: |
+          generated_manifest="$RUNNER_TEMP/test-environment.generated.json"
+
+          if [[ -n "$ISSUER_AUTH_SERVER_REF" || -n "$ISSUER_BACKEND_REF" || -n "$ISSUER_FRONTEND_REF" || -n "$VERIFIER_BACKEND_REF" || -n "$VERIFIER_UI_REF" ]]; then
+            python3 deploy/scripts/render_test_environment_manifest.py \
+              --output "$generated_manifest" \
+              --base-manifest "$INPUT_MANIFEST_PATH" \
+              --issuer-auth-server-ref "$ISSUER_AUTH_SERVER_REF" \
+              --issuer-backend-ref "$ISSUER_BACKEND_REF" \
+              --issuer-frontend-ref "$ISSUER_FRONTEND_REF" \
+              --verifier-backend-ref "$VERIFIER_BACKEND_REF" \
+              --verifier-ui-ref "$VERIFIER_UI_REF"
+            echo "manifest-path=$generated_manifest" >> "$GITHUB_OUTPUT"
+            echo "manifest-source=workflow-inputs" >> "$GITHUB_OUTPUT"
+          else
+            echo "manifest-path=$INPUT_MANIFEST_PATH" >> "$GITHUB_OUTPUT"
+            echo "manifest-source=repository-file" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload rendered manifest
+        if: steps.manifest.outputs.manifest-source == 'workflow-inputs'
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-deployment-manifest
+          path: ${{ steps.manifest.outputs.manifest-path }}
+
       - name: Render deployment plan summary
         env:
-          MANIFEST_PATH: ${{ inputs.manifest-path }}
+          MANIFEST_PATH: ${{ steps.manifest.outputs.manifest-path }}
+          MANIFEST_SOURCE: ${{ steps.manifest.outputs.manifest-source }}
         run: |
           python3 - <<'PY'
           import json
@@ -35,6 +91,7 @@ jobs:
               handle.write("## Test Deployment Plan\n\n")
               handle.write(f"- Environment: {data['environment']}\n")
               handle.write(f"- Manifest: {manifest_path}\n")
+              handle.write(f"- Manifest source: {os.environ['MANIFEST_SOURCE']}\n")
               handle.write("- Components:\n")
               for component in data.get("components", []):
                   handle.write(
