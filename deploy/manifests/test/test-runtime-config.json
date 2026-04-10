@@ -1,0 +1,30 @@
+{
+  "environment": "test",
+  "components": [
+    {
+      "name": "issuer-auth-server",
+      "environment": {},
+      "secrets": {}
+    },
+    {
+      "name": "issuer-backend",
+      "environment": {},
+      "secrets": {}
+    },
+    {
+      "name": "issuer-frontend",
+      "environment": {},
+      "secrets": {}
+    },
+    {
+      "name": "verifier-backend",
+      "environment": {},
+      "secrets": {}
+    },
+    {
+      "name": "verifier-ui",
+      "environment": {},
+      "secrets": {}
+    }
+  ]
+}

@@ -22,16 +22,18 @@ locals {
 module "test_runtime" {
   source = "../../modules/test_runtime"
 
-  environment_name          = var.environment_name
-  ecs_cluster_name          = data.terraform_remote_state.foundation.outputs.ecs_cluster_name
-  component_image_refs      = var.component_image_refs
-  component_ports           = var.component_ports
-  component_log_group_names = local.component_log_group_names
-  desired_counts            = var.desired_counts
-  task_cpu                  = var.task_cpu
-  task_memory               = var.task_memory
-  vpc_cidr                  = var.vpc_cidr
-  public_subnet_cidrs       = var.public_subnet_cidrs
-  ingress_cidrs             = var.ingress_cidrs
-  tags                      = var.tags
+  environment_name                = var.environment_name
+  ecs_cluster_name                = data.terraform_remote_state.foundation.outputs.ecs_cluster_name
+  component_image_refs            = var.component_image_refs
+  component_environment_variables = var.component_environment_variables
+  component_secret_references     = var.component_secret_references
+  component_ports                 = var.component_ports
+  component_log_group_names       = local.component_log_group_names
+  desired_counts                  = var.desired_counts
+  task_cpu                        = var.task_cpu
+  task_memory                     = var.task_memory
+  vpc_cidr                        = var.vpc_cidr
+  public_subnet_cidrs             = var.public_subnet_cidrs
+  ingress_cidrs                   = var.ingress_cidrs
+  tags                            = var.tags
 }

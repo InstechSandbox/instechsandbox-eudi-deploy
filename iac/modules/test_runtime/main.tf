@@ -8,6 +8,22 @@ locals {
     for component_name in local.component_names : var.component_ports[component_name]
     if contains(keys(var.component_ports), component_name)
   ])
+  component_environment_lists = {
+    for component_name in local.component_names : component_name => [
+      for env_name in sort(keys(lookup(var.component_environment_variables, component_name, {}))) : {
+        name  = env_name
+        value = lookup(lookup(var.component_environment_variables, component_name, {}), env_name, "")
+      }
+    ]
+  }
+  component_secret_lists = {
+    for component_name in local.component_names : component_name => [
+      for secret_name in sort(keys(lookup(var.component_secret_references, component_name, {}))) : {
+        name      = secret_name
+        valueFrom = lookup(lookup(var.component_secret_references, component_name, {}), secret_name, "")
+      }
+    ]
+  }
 }
 
 resource "aws_vpc" "this" {
@@ -174,6 +190,8 @@ resource "aws_ecs_task_definition" "service" {
           awslogs-stream-prefix = each.key
         }
       }
+      environment = local.component_environment_lists[each.key]
+      secrets     = local.component_secret_lists[each.key]
     }
   ])
 

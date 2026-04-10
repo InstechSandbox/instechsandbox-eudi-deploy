@@ -93,6 +93,10 @@ By default, the workflow renders Terraform variables from the deployment manifes
 
 That means the runtime scaffold is real and reviewable, but does not start always-on application tasks until the runtime configuration and secret contract for each service is intentionally wired.
 
+The runtime workflow also supports a checked-in runtime configuration manifest. That contract carries per-service plain environment variables and secret references so configuration can be reviewed explicitly instead of being implied by image rebuilds.
+
+For cloud-facing TLS, the intended direction is not to copy the local self-signed certificate model into AWS. The cloud path should use Route 53 plus ACM-managed certificates on public entry points, with service configuration and secret material injected explicitly at runtime.
+
 ## Recommended First Cloud Step
 
 The recommended first cloud step for a blank AWS account is now documented in [docs/AWS_Account_Bootstrap.md](docs/AWS_Account_Bootstrap.md).

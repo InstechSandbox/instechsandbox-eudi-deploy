@@ -35,6 +35,10 @@ on:
         description: Deployment manifest to consume.
         required: false
         default: deploy/manifests/test/test-environment.json
+      runtime-config-path:
+        description: Optional runtime configuration manifest with per-component environment variables and secret references.
+        required: false
+        default: deploy/manifests/test/test-runtime-config.json
       issuer-auth-server-ref:
         description: Optional immutable image reference for issuer auth server.
         required: false
@@ -102,9 +106,11 @@ jobs:
       - name: Render runtime tfvars
         env:
           MANIFEST_PATH: ${{ steps.manifest.outputs.manifest-path }}
+          RUNTIME_CONFIG_PATH: ${{ inputs.runtime-config-path }}
         run: |
           python3 deploy/scripts/render_test_runtime_tfvars.py \
             --manifest "$MANIFEST_PATH" \
+            --runtime-config "$RUNTIME_CONFIG_PATH" \
             --output "$RUNNER_TEMP/test-runtime.auto.tfvars.json"
 
       - name: Configure AWS credentials
@@ -170,6 +176,7 @@ jobs:
         env:
           MANIFEST_SOURCE: ${{ steps.manifest.outputs.manifest-source }}
           AWS_REGION: ${{ inputs.aws-region }}
+          RUNTIME_CONFIG_PATH: ${{ inputs.runtime-config-path }}
         run: |
           python3 - <<'PY'
           import json
@@ -185,6 +192,7 @@ jobs:
               handle.write("## Test Runtime Scaffold\n\n")
               handle.write(f"- AWS region: {os.environ['AWS_REGION']}\n")
               handle.write(f"- Manifest source: {os.environ['MANIFEST_SOURCE']}\n")
+              handle.write(f"- Runtime config: {os.environ['RUNTIME_CONFIG_PATH']}\n")
               handle.write(f"- Runtime VPC: {value('runtime_vpc_id')}\n")
               handle.write(f"- Public subnets: {value('runtime_public_subnet_ids')}\n")
               handle.write(f"- Service security group: {value('runtime_service_security_group_id')}\n")

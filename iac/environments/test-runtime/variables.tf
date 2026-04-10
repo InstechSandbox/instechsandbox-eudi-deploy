@@ -43,6 +43,18 @@ variable "component_image_refs" {
   default     = {}
 }
 
+variable "component_environment_variables" {
+  description = "Plain environment variables keyed by deploy component name and then variable name."
+  type        = map(map(string))
+  default     = {}
+}
+
+variable "component_secret_references" {
+  description = "Secret references keyed by deploy component name and then variable name. Values should be SSM parameter names or ARNs."
+  type        = map(map(string))
+  default     = {}
+}
+
 variable "component_ports" {
   description = "Container ports keyed by deploy component name."
   type        = map(number)

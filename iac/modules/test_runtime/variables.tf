@@ -24,6 +24,18 @@ variable "component_log_group_names" {
   type        = map(string)
 }
 
+variable "component_environment_variables" {
+  description = "Plain environment variables keyed by deploy component name and then variable name."
+  type        = map(map(string))
+  default     = {}
+}
+
+variable "component_secret_references" {
+  description = "Secret references keyed by deploy component name and then variable name. Values should be SSM parameter names or ARNs."
+  type        = map(map(string))
+  default     = {}
+}
+
 variable "desired_counts" {
   description = "Desired ECS service counts keyed by deploy component name."
   type        = map(number)
