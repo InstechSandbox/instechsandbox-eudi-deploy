@@ -12,6 +12,7 @@ AWS_REGION="${AWS_REGION:-eu-west-1}"
 GITHUB_OWNER="${GITHUB_OWNER:-InstechSandbox}"
 DEPLOY_GITHUB_OWNER="${DEPLOY_GITHUB_OWNER:-$GITHUB_OWNER}"
 PUBLISH_GITHUB_OWNER="${PUBLISH_GITHUB_OWNER:-$GITHUB_OWNER}"
+PUBLISH_GITHUB_OWNERS="${PUBLISH_GITHUB_OWNERS:-$PUBLISH_GITHUB_OWNER}"
 STATE_BUCKET="${STATE_BUCKET:-instechsandbox-eudi-terraform-state-${ACCOUNT_ID}-${AWS_REGION}}"
 LOCK_TABLE="${LOCK_TABLE:-instechsandbox-eudi-terraform-locks}"
 DEPLOY_ROLE_NAME="${DEPLOY_ROLE_NAME:-GitHubActionsInstechSandboxDeploy}"
@@ -25,17 +26,25 @@ DEPLOY_REPO_SUBJECTS=(
 )
 
 PUBLISH_REPO_SUBJECTS=(
-  "repo:${PUBLISH_GITHUB_OWNER}/eudi-srv-issuer-oidc-py:ref:refs/heads/main"
-  "repo:${PUBLISH_GITHUB_OWNER}/eudi-srv-web-issuing-eudiw-py:ref:refs/heads/main"
-  "repo:${PUBLISH_GITHUB_OWNER}/eudi-srv-web-issuing-frontend-eudiw-py:ref:refs/heads/main"
-  "repo:${PUBLISH_GITHUB_OWNER}/av-srv-web-verifier-endpoint-23220-4-kt:ref:refs/heads/main"
-  "repo:${PUBLISH_GITHUB_OWNER}/eudi-web-verifier:ref:refs/heads/main"
-  "repo:${PUBLISH_GITHUB_OWNER}/eudi-srv-issuer-oidc-py:ref:refs/heads/wip/cloud-build"
-  "repo:${PUBLISH_GITHUB_OWNER}/eudi-srv-web-issuing-eudiw-py:ref:refs/heads/wip/cloud-build"
-  "repo:${PUBLISH_GITHUB_OWNER}/eudi-srv-web-issuing-frontend-eudiw-py:ref:refs/heads/wip/cloud-build"
-  "repo:${PUBLISH_GITHUB_OWNER}/av-srv-web-verifier-endpoint-23220-4-kt:ref:refs/heads/wip/cloud-build"
-  "repo:${PUBLISH_GITHUB_OWNER}/eudi-web-verifier:ref:refs/heads/wip/cloud-build"
 )
+
+IFS=',' read -r -a publish_github_owners <<< "$PUBLISH_GITHUB_OWNERS"
+for publish_owner in "${publish_github_owners[@]}"; do
+  publish_owner="${publish_owner//[[:space:]]/}"
+  [[ -z "$publish_owner" ]] && continue
+  PUBLISH_REPO_SUBJECTS+=(
+    "repo:${publish_owner}/eudi-srv-issuer-oidc-py:ref:refs/heads/main"
+    "repo:${publish_owner}/eudi-srv-web-issuing-eudiw-py:ref:refs/heads/main"
+    "repo:${publish_owner}/eudi-srv-web-issuing-frontend-eudiw-py:ref:refs/heads/main"
+    "repo:${publish_owner}/av-srv-web-verifier-endpoint-23220-4-kt:ref:refs/heads/main"
+    "repo:${publish_owner}/eudi-web-verifier:ref:refs/heads/main"
+    "repo:${publish_owner}/eudi-srv-issuer-oidc-py:ref:refs/heads/wip/cloud-build"
+    "repo:${publish_owner}/eudi-srv-web-issuing-eudiw-py:ref:refs/heads/wip/cloud-build"
+    "repo:${publish_owner}/eudi-srv-web-issuing-frontend-eudiw-py:ref:refs/heads/wip/cloud-build"
+    "repo:${publish_owner}/av-srv-web-verifier-endpoint-23220-4-kt:ref:refs/heads/wip/cloud-build"
+    "repo:${publish_owner}/eudi-web-verifier:ref:refs/heads/wip/cloud-build"
+  )
+done
 
 tmp_dir="$(mktemp -d)"
 trap 'rm -rf "$tmp_dir"' EXIT
@@ -288,7 +297,7 @@ Bootstrap complete.
 AWS account: ${ACCOUNT_ID}
 Region: ${AWS_REGION}
 Deploy GitHub owner: ${DEPLOY_GITHUB_OWNER}
-Publish GitHub owner: ${PUBLISH_GITHUB_OWNER}
+Publish GitHub owners: ${PUBLISH_GITHUB_OWNERS}
 Terraform state bucket: ${STATE_BUCKET}
 Terraform lock table: ${LOCK_TABLE}
 Deploy role ARN: arn:aws:iam::${ACCOUNT_ID}:role/${DEPLOY_ROLE_NAME}

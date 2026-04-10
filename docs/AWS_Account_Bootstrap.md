@@ -51,7 +51,7 @@ The bootstrap script uses these defaults unless you override them as environment
 - `AWS_REGION=eu-west-1`
 - `GITHUB_OWNER=InstechSandbox` as a backward-compatible fallback when deploy and publish repositories share one owner
 - `DEPLOY_GITHUB_OWNER=InstechSandbox`
-- `PUBLISH_GITHUB_OWNER=eu-digital-identity-wallet` for this workspace
+- `PUBLISH_GITHUB_OWNERS=InstechSandbox,eu-digital-identity-wallet` for this workspace when local origins publish from `InstechSandbox` and upstream references remain under `eu-digital-identity-wallet`
 - `STATE_BUCKET=instechsandbox-eudi-terraform-state-<account>-<region>`
 - `LOCK_TABLE=instechsandbox-eudi-terraform-locks`
 - `DEPLOY_ROLE_NAME=GitHubActionsInstechSandboxDeploy`
@@ -64,7 +64,7 @@ From [instechsandbox-eudi-deploy](instechsandbox-eudi-deploy):
 ```sh
 AWS_REGION=eu-west-1 \
 DEPLOY_GITHUB_OWNER=InstechSandbox \
-PUBLISH_GITHUB_OWNER=eu-digital-identity-wallet \
+PUBLISH_GITHUB_OWNERS=InstechSandbox,eu-digital-identity-wallet \
 ./deploy/scripts/bootstrap_aws_account.sh
 ```
 
@@ -113,7 +113,7 @@ cd /Users/bg/Dropbox/svn/code/workstreams/cloud-build/instechsandbox-eudi-deploy
 AWS_PROFILE=blank-admin \
 AWS_REGION=eu-west-1 \
 DEPLOY_GITHUB_OWNER=InstechSandbox \
-PUBLISH_GITHUB_OWNER=eu-digital-identity-wallet \
+PUBLISH_GITHUB_OWNERS=InstechSandbox,eu-digital-identity-wallet \
 ./deploy/scripts/bootstrap_aws_account.sh
 ```
 
