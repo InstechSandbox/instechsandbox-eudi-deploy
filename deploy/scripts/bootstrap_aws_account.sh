@@ -183,6 +183,7 @@ write_deploy_policy() {
         "ecr:CreateRepository",
         "ecr:DeleteRepository",
         "ecr:DescribeRepositories",
+        "ecr:ListTagsForResource",
         "ecr:PutLifecyclePolicy",
         "ecr:DeleteLifecyclePolicy",
         "ecr:SetRepositoryPolicy",
