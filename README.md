@@ -85,6 +85,7 @@ This runtime scaffold intentionally consumes immutable image references from the
 - a dedicated VPC for the shared `test` runtime layer
 - two public subnets and Internet routing
 - a shared ECS service security group
+- the ECS service-linked role when the AWS account does not have it yet
 - ECS task execution and task roles
 - ECS task definitions and ECS services for the five phase-1 components
 

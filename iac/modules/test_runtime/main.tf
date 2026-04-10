@@ -138,6 +138,11 @@ resource "aws_iam_role" "task" {
   })
 }
 
+resource "aws_iam_service_linked_role" "ecs" {
+  aws_service_name = "ecs.amazonaws.com"
+  description      = "Service-linked role required for ECS service management"
+}
+
 resource "aws_ecs_task_definition" "service" {
   for_each = var.component_image_refs
 
@@ -179,6 +184,8 @@ resource "aws_ecs_task_definition" "service" {
 
 resource "aws_ecs_service" "service" {
   for_each = var.component_image_refs
+
+  depends_on = [aws_iam_service_linked_role.ecs]
 
   name                   = "${var.environment_name}-${each.key}"
   cluster                = var.ecs_cluster_name
