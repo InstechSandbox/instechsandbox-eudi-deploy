@@ -32,3 +32,18 @@ output "ecs_task_definition_arns" {
   description = "Task definition ARNs keyed by deploy component name."
   value       = { for key, task in aws_ecs_task_definition.service : key => task.arn }
 }
+
+output "public_alb_dns_name" {
+  description = "DNS name of the shared public ALB when ingress is enabled."
+  value       = local.public_ingress_enabled ? aws_lb.public[0].dns_name : null
+}
+
+output "public_alb_zone_id" {
+  description = "Route 53 zone id of the shared public ALB when ingress is enabled."
+  value       = local.public_ingress_enabled ? aws_lb.public[0].zone_id : null
+}
+
+output "public_component_hostnames" {
+  description = "Public hostnames keyed by deploy component name when ingress is enabled."
+  value       = local.public_ingress_enabled ? local.component_public_hostnames : {}
+}

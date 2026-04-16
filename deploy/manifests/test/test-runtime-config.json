@@ -1,30 +1,158 @@
 {
   "environment": "test",
+  "capture_status": "requirements-reviewed",
+  "notes": [
+    "The runtime renderer only injects the environment and secrets maps into ECS task definitions.",
+    "Keep unresolved cloud values out of environment and secrets until ingress, DNS, and secret storage are provisioned. Capture those gaps under the required_* and blockers fields instead of inventing placeholder values."
+  ],
   "components": [
     {
       "name": "issuer-auth-server",
       "environment": {},
-      "secrets": {}
+      "secrets": {},
+      "required_environment": [
+        "AUTH_AUTHORIZATION_REDIRECT_URL",
+        "AUTH_BASE_URL"
+      ],
+      "required_secrets": [],
+      "dependencies": [
+        "issuer-backend"
+      ],
+      "blockers": [
+        "Provide stable cloud values for AUTH_BASE_URL and AUTH_AUTHORIZATION_REDIRECT_URL so the startup wrapper can render cloud-safe config and discovery metadata.",
+        "Keep TLS at cloud ingress rather than reintroducing local self-signed certificates inside the ECS task.",
+        "Move local-IP drift out of tracked config.json and openid-configuration.json before treating cloud values as canonical."
+      ]
     },
     {
       "name": "issuer-backend",
       "environment": {},
-      "secrets": {}
+      "secrets": {},
+      "required_environment": [
+        "ALLOW_LOCAL_UTOPIA_SIGNER_FALLBACK",
+        "ALLOW_MISSING_REVOCATION_DATA",
+        "AUTH_LOG_FILE",
+        "AUTH_SERVER_INTERNAL_URL",
+        "AUTH_SERVER_VERIFY_TLS",
+        "CREDENTIAL_KEY",
+        "CREDENTIAL_OFFER_SCHEME",
+        "DEFAULT_FRONTEND",
+        "DEFAULT_FRONTEND_URL",
+        "DYNAMIC_PRESENTATION_URL",
+        "LOG_FILE",
+        "LOG_FILES",
+        "NONCE_KEY",
+        "OID4VP_SCHEME",
+        "PRIVKEY_PATH",
+        "REVOCATION_SERVICE_URL",
+        "REVOKE_SERVICE_URL",
+        "SERVICE_URL",
+        "SERVICE_VERIFY_TLS",
+        "TRUSTED_CAS_PATH",
+        "VERIFY_USER_ENDPOINT",
+        "WALLET_TEST_URL"
+      ],
+      "required_secrets": [
+        "CREDENTIAL_KEY",
+        "EIDAS_NODE_CLIENT_SECRET",
+        "EE_BASIC_AUTHORIZATION_HEADER",
+        "NONCE_KEY",
+        "PRIVKEY_PATH",
+        "PT_CLIENT_SECRET",
+        "REVOCATION_API_KEY"
+      ],
+      "dependencies": [
+        "issuer-auth-server",
+        "issuer-frontend",
+        "verifier-ui"
+      ],
+      "blockers": [
+        "Decide the authoritative cloud listener contract because Docker packaging is plain HTTP on port 5000 while the local helper path runs HTTPS on 5002.",
+        "Replace local-stack URLs, local filesystem paths, and TLS-disable defaults from app/.env.example with cloud addresses and trust settings.",
+        "Keep the backend at a single replica until the filesystem Flask session state and in-process SessionManager state move to a shared store or sticky-session design."
+      ]
     },
     {
       "name": "issuer-frontend",
       "environment": {},
-      "secrets": {}
+      "secrets": {},
+      "required_environment": [
+        "CREDENTIALS_SUPPORTED",
+        "FRONTEND_ID",
+        "ISSUER_URL",
+        "LOG_DIR",
+        "OAUTH_URL",
+        "SERVICE_URL"
+      ],
+      "required_secrets": [],
+      "dependencies": [
+        "issuer-auth-server",
+        "issuer-backend"
+      ],
+      "blockers": [
+        "Provide stable cloud values for ISSUER_URL and OAUTH_URL because the frontend rewrites metadata from those endpoints at startup.",
+        "Replace the local self-signed trust bootstrap with the documented cloud ingress and ACM path.",
+        "Keep the frontend at a single replica until filesystem-backed Flask session state is replaced or ingress affinity is made explicit."
+      ]
     },
     {
       "name": "verifier-backend",
       "environment": {},
-      "secrets": {}
+      "secrets": {},
+      "required_environment": [
+        "SERVER_PORT",
+        "VERIFIER_ALLOWEDREDIRECTURISCHEMES",
+        "VERIFIER_AUTHORIZATIONREQUESTSCHEME",
+        "VERIFIER_CLIENTIDPREFIX",
+        "VERIFIER_CLIENTMETADATA_RESPONSEENCRYPTION_ALGORITHM",
+        "VERIFIER_CLIENTMETADATA_RESPONSEENCRYPTION_METHOD",
+        "VERIFIER_IRISHLIFE_CUSTOMERBASEURL",
+        "VERIFIER_IRISHLIFE_PIDISSUERCHAIN_PATH",
+        "VERIFIER_JAR_SIGNING_ALGORITHM",
+        "VERIFIER_JAR_SIGNING_KEY",
+        "VERIFIER_MAXAGE",
+        "VERIFIER_ORIGINALCLIENTID",
+        "VERIFIER_PRESENTATIONS_CLEANUP_MAXAGE",
+        "VERIFIER_PUBLICURL",
+        "VERIFIER_REQUESTJWT_EMBED",
+        "VERIFIER_REQUESTJWT_REQUESTURIMETHOD",
+        "VERIFIER_RESPONSE_MODE"
+      ],
+      "required_secrets": [
+        "SPRING_MAIL_PASSWORD",
+        "VERIFIER_HTTP_PROXY_PASSWORD",
+        "VERIFIER_JAR_SIGNING_KEY_KEYSTORE_PASSWORD",
+        "VERIFIER_JAR_SIGNING_KEY_PASSWORD"
+      ],
+      "dependencies": [
+        "verifier-ui"
+      ],
+      "blockers": [
+        "Provide a stable public verifier URL before enabling request_uri-based flows.",
+        "Keep the Irish Life PID issuer-chain trust material explicit in reviewed runtime config and ensure the referenced PEM ships with the verifier image.",
+        "Switch to a persistent JAR signing key contract such as LoadFromKeystore instead of GenerateRandom for restart-safe cloud behaviour.",
+        "Keep the verifier backend at a single replica until PresentationInMemoryRepo is replaced with shared persistence or single-instance routing is guaranteed."
+      ]
     },
     {
       "name": "verifier-ui",
       "environment": {},
-      "secrets": {}
+      "secrets": {},
+      "required_environment": [
+        "APP_NAME",
+        "DOMAIN_NAME",
+        "HOST_API",
+        "OPENID4VP_DRAFT"
+      ],
+      "required_secrets": [],
+      "dependencies": [
+        "verifier-backend"
+      ],
+      "blockers": [
+        "Reconcile the build-time DOMAIN_NAME injection path with the runtime HOST_API rewrite path so the same image can be promoted safely.",
+        "Provide the stable public verifier backend URL that the UI should call instead of relying on localhost rewrites.",
+        "Document the intended public hostname for the verifier UI before wiring mobile-wallet-facing links or redirects."
+      ]
     }
   ]
 }

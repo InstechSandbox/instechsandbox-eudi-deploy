@@ -39,6 +39,26 @@ on:
         description: Optional runtime configuration manifest with per-component environment variables and secret references.
         required: false
         default: deploy/manifests/test/test-runtime-config.json
+      runtime-config-profile:
+        description: Optional generated runtime profile to render from the base domain. Supported values are verifier-first, issuer-first, and full-public-demo.
+        required: false
+        default: ''
+      public-ingress-enabled:
+        description: Whether to create the shared public ALB, ACM certificate wiring, and Route 53 aliases.
+        required: false
+        default: 'false'
+      public-base-domain:
+        description: Base public DNS suffix for runtime hosts, for example test.example.com.
+        required: false
+        default: ''
+      public-hosted-zone-id:
+        description: Route 53 hosted zone id used for DNS validation and alias records.
+        required: false
+        default: ''
+      public-certificate-arn:
+        description: Optional ACM certificate ARN to reuse instead of requesting a new one.
+        required: false
+        default: ''
       issuer-auth-server-ref:
         description: Optional immutable image reference for issuer auth server.
         required: false
@@ -104,13 +124,35 @@ jobs:
           fi
 
       - name: Render runtime tfvars
+        id: runtime-config
         env:
           MANIFEST_PATH: ${{ steps.manifest.outputs.manifest-path }}
-          RUNTIME_CONFIG_PATH: ${{ inputs.runtime-config-path }}
+          RUNTIME_CONFIG_INPUT_PATH: ${{ inputs.runtime-config-path }}
+          RUNTIME_CONFIG_PROFILE: ${{ inputs.runtime-config-profile }}
+          PUBLIC_BASE_DOMAIN: ${{ inputs.public-base-domain }}
         run: |
+          runtime_config_path="$RUNTIME_CONFIG_INPUT_PATH"
+
+          if [[ -n "$RUNTIME_CONFIG_PROFILE" ]]; then
+            if [[ -z "$PUBLIC_BASE_DOMAIN" ]]; then
+              echo "public-base-domain is required when runtime-config-profile is set" >&2
+              exit 1
+            fi
+
+            generated_runtime_config="$RUNNER_TEMP/test-runtime.generated-config.json"
+            python3 deploy/scripts/render_test_runtime_config.py \
+              --base-config "$RUNTIME_CONFIG_INPUT_PATH" \
+              --base-domain "$PUBLIC_BASE_DOMAIN" \
+              --profile "$RUNTIME_CONFIG_PROFILE" \
+              --output "$generated_runtime_config"
+            runtime_config_path="$generated_runtime_config"
+          fi
+
+          echo "runtime-config-path=$runtime_config_path" >> "$GITHUB_OUTPUT"
+
           python3 deploy/scripts/render_test_runtime_tfvars.py \
             --manifest "$MANIFEST_PATH" \
-            --runtime-config "$RUNTIME_CONFIG_PATH" \
+            --runtime-config "$runtime_config_path" \
             --output "$RUNNER_TEMP/test-runtime.auto.tfvars.json"
 
       - name: Configure AWS credentials
@@ -154,6 +196,10 @@ jobs:
             -var foundation_state_bucket=${{ inputs.foundation-state-bucket }} \
             -var foundation_state_key=${{ inputs.foundation-state-key }} \
             -var foundation_state_region=${{ inputs.aws-region }} \
+            -var public_ingress_enabled=${{ inputs.public-ingress-enabled }} \
+            -var public_base_domain='${{ inputs.public-base-domain }}' \
+            -var public_hosted_zone_id='${{ inputs.public-hosted-zone-id }}' \
+            -var public_certificate_arn='${{ inputs.public-certificate-arn }}' \
             -var-file="$RUNNER_TEMP/test-runtime.auto.tfvars.json"
 
       - name: Apply runtime scaffold deployment
@@ -176,7 +222,8 @@ jobs:
         env:
           MANIFEST_SOURCE: ${{ steps.manifest.outputs.manifest-source }}
           AWS_REGION: ${{ inputs.aws-region }}
-          RUNTIME_CONFIG_PATH: ${{ inputs.runtime-config-path }}
+          RUNTIME_CONFIG_PATH: ${{ steps.runtime-config.outputs.runtime-config-path }}
+          RUNTIME_CONFIG_PROFILE: ${{ inputs.runtime-config-profile }}
         run: |
           python3 - <<'PY'
           import json
@@ -193,8 +240,11 @@ jobs:
               handle.write(f"- AWS region: {os.environ['AWS_REGION']}\n")
               handle.write(f"- Manifest source: {os.environ['MANIFEST_SOURCE']}\n")
               handle.write(f"- Runtime config: {os.environ['RUNTIME_CONFIG_PATH']}\n")
+              handle.write(f"- Runtime config profile: {os.environ['RUNTIME_CONFIG_PROFILE'] or 'repository-file'}\n")
               handle.write(f"- Runtime VPC: {value('runtime_vpc_id')}\n")
               handle.write(f"- Public subnets: {value('runtime_public_subnet_ids')}\n")
               handle.write(f"- Service security group: {value('runtime_service_security_group_id')}\n")
               handle.write(f"- ECS services: {value('runtime_ecs_service_names')}\n")
+              handle.write(f"- Public ALB: {value('runtime_public_alb_dns_name')}\n")
+              handle.write(f"- Public hosts: {value('runtime_public_component_hostnames')}\n")
           PY

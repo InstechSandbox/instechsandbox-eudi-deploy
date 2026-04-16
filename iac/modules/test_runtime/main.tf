@@ -3,11 +3,15 @@ data "aws_availability_zones" "available" {
 }
 
 locals {
-  component_names = sort(keys(var.component_image_refs))
+  component_names        = sort(keys(var.component_image_refs))
+  public_ingress_enabled = var.public_ingress_enabled && var.public_base_domain != "" && var.public_hosted_zone_id != ""
   distinct_ports = distinct([
     for component_name in local.component_names : var.component_ports[component_name]
     if contains(keys(var.component_ports), component_name)
   ])
+  component_priority_map = {
+    for index, component_name in local.component_names : component_name => index + 100
+  }
   component_environment_lists = {
     for component_name in local.component_names : component_name => [
       for env_name in sort(keys(lookup(var.component_environment_variables, component_name, {}))) : {
@@ -23,6 +27,14 @@ locals {
         valueFrom = lookup(lookup(var.component_secret_references, component_name, {}), secret_name, "")
       }
     ]
+  }
+  component_public_hostnames = {
+    for component_name in local.component_names :
+    component_name => "${lookup(var.component_public_subdomains, component_name, component_name)}.${var.public_base_domain}"
+  }
+  component_health_check_paths = {
+    for component_name in local.component_names :
+    component_name => lookup(var.component_health_check_paths, component_name, "/")
   }
 }
 
@@ -95,8 +107,8 @@ resource "aws_vpc_security_group_egress_rule" "all" {
   ip_protocol       = "-1"
 }
 
-resource "aws_vpc_security_group_ingress_rule" "service" {
-  for_each = {
+resource "aws_vpc_security_group_ingress_rule" "service_cidr" {
+  for_each = local.public_ingress_enabled ? {} : {
     for port in local.distinct_ports : tostring(port) => port
   }
 
@@ -105,6 +117,206 @@ resource "aws_vpc_security_group_ingress_rule" "service" {
   from_port         = each.value
   to_port           = each.value
   ip_protocol       = "tcp"
+}
+
+resource "aws_security_group" "public_alb" {
+  count = local.public_ingress_enabled ? 1 : 0
+
+  name        = "${var.environment_name}-runtime-public-alb"
+  description = "Shared public ALB security group for the runtime scaffold"
+  vpc_id      = aws_vpc.this.id
+
+  tags = merge(var.tags, {
+    Name = "${var.environment_name}-runtime-public-alb"
+  })
+}
+
+resource "aws_vpc_security_group_egress_rule" "public_alb_all" {
+  count = local.public_ingress_enabled ? 1 : 0
+
+  security_group_id = aws_security_group.public_alb[0].id
+  cidr_ipv4         = "0.0.0.0/0"
+  ip_protocol       = "-1"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "public_alb_http" {
+  count = local.public_ingress_enabled ? 1 : 0
+
+  security_group_id = aws_security_group.public_alb[0].id
+  cidr_ipv4         = "0.0.0.0/0"
+  from_port         = 80
+  to_port           = 80
+  ip_protocol       = "tcp"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "public_alb_https" {
+  count = local.public_ingress_enabled ? 1 : 0
+
+  security_group_id = aws_security_group.public_alb[0].id
+  cidr_ipv4         = "0.0.0.0/0"
+  from_port         = 443
+  to_port           = 443
+  ip_protocol       = "tcp"
+}
+
+resource "aws_vpc_security_group_ingress_rule" "service_alb" {
+  for_each = local.public_ingress_enabled ? {
+    for port in local.distinct_ports : tostring(port) => port
+  } : {}
+
+  security_group_id            = aws_security_group.runtime.id
+  referenced_security_group_id = aws_security_group.public_alb[0].id
+  from_port                    = each.value
+  to_port                      = each.value
+  ip_protocol                  = "tcp"
+}
+
+resource "aws_acm_certificate" "public" {
+  count = local.public_ingress_enabled && var.public_certificate_arn == "" ? 1 : 0
+
+  domain_name               = local.component_public_hostnames[local.component_names[0]]
+  subject_alternative_names = [for component_name in slice(local.component_names, 1, length(local.component_names)) : local.component_public_hostnames[component_name]]
+  validation_method         = "DNS"
+
+  lifecycle {
+    create_before_destroy = true
+  }
+
+  tags = merge(var.tags, {
+    Name = "${var.environment_name}-runtime-public"
+  })
+}
+
+resource "aws_route53_record" "public_certificate_validation" {
+  for_each = local.public_ingress_enabled && var.public_certificate_arn == "" ? {
+    for option in aws_acm_certificate.public[0].domain_validation_options : option.domain_name => {
+      name   = option.resource_record_name
+      record = option.resource_record_value
+      type   = option.resource_record_type
+    }
+  } : {}
+
+  zone_id = var.public_hosted_zone_id
+  name    = each.value.name
+  type    = each.value.type
+  ttl     = 60
+  records = [each.value.record]
+}
+
+resource "aws_acm_certificate_validation" "public" {
+  count = local.public_ingress_enabled && var.public_certificate_arn == "" ? 1 : 0
+
+  certificate_arn         = aws_acm_certificate.public[0].arn
+  validation_record_fqdns = [for record in aws_route53_record.public_certificate_validation : record.fqdn]
+}
+
+resource "aws_lb" "public" {
+  count = local.public_ingress_enabled ? 1 : 0
+
+  name               = "${var.environment_name}-runtime-public"
+  internal           = false
+  load_balancer_type = "application"
+  security_groups    = [aws_security_group.public_alb[0].id]
+  subnets            = [for subnet in aws_subnet.public : subnet.id]
+
+  tags = merge(var.tags, {
+    Name = "${var.environment_name}-runtime-public"
+  })
+}
+
+resource "aws_lb_target_group" "service" {
+  for_each = local.public_ingress_enabled ? var.component_image_refs : {}
+
+  name        = "${substr(var.environment_name, 0, 8)}-${substr(replace(each.key, "-", ""), 0, 12)}-tg"
+  port        = var.component_ports[each.key]
+  protocol    = "HTTP"
+  target_type = "ip"
+  vpc_id      = aws_vpc.this.id
+
+  health_check {
+    enabled             = true
+    healthy_threshold   = 2
+    unhealthy_threshold = 3
+    interval            = 30
+    timeout             = 6
+    matcher             = "200-399"
+    path                = local.component_health_check_paths[each.key]
+    protocol            = "HTTP"
+  }
+
+  tags = merge(var.tags, {
+    Name = "${var.environment_name}-${each.key}-tg"
+  })
+}
+
+resource "aws_lb_listener" "http" {
+  count = local.public_ingress_enabled ? 1 : 0
+
+  load_balancer_arn = aws_lb.public[0].arn
+  port              = 80
+  protocol          = "HTTP"
+
+  default_action {
+    type = "redirect"
+
+    redirect {
+      port        = "443"
+      protocol    = "HTTPS"
+      status_code = "HTTP_301"
+    }
+  }
+}
+
+resource "aws_lb_listener" "https" {
+  count = local.public_ingress_enabled ? 1 : 0
+
+  load_balancer_arn = aws_lb.public[0].arn
+  port              = 443
+  protocol          = "HTTPS"
+  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+  certificate_arn   = var.public_certificate_arn != "" ? var.public_certificate_arn : aws_acm_certificate_validation.public[0].certificate_arn
+
+  default_action {
+    type = "fixed-response"
+
+    fixed_response {
+      content_type = "text/plain"
+      message_body = "unknown runtime host"
+      status_code  = "404"
+    }
+  }
+}
+
+resource "aws_lb_listener_rule" "service" {
+  for_each = local.public_ingress_enabled ? var.component_image_refs : {}
+
+  listener_arn = aws_lb_listener.https[0].arn
+  priority     = local.component_priority_map[each.key]
+
+  action {
+    type             = "forward"
+    target_group_arn = aws_lb_target_group.service[each.key].arn
+  }
+
+  condition {
+    host_header {
+      values = [local.component_public_hostnames[each.key]]
+    }
+  }
+}
+
+resource "aws_route53_record" "public_alias" {
+  for_each = local.public_ingress_enabled ? var.component_image_refs : {}
+
+  zone_id = var.public_hosted_zone_id
+  name    = local.component_public_hostnames[each.key]
+  type    = "A"
+
+  alias {
+    name                   = aws_lb.public[0].dns_name
+    zone_id                = aws_lb.public[0].zone_id
+    evaluate_target_health = true
+  }
 }
 
 resource "aws_iam_role" "task_execution" {
@@ -186,7 +398,7 @@ resource "aws_ecs_task_definition" "service" {
         logDriver = "awslogs"
         options = {
           awslogs-group         = var.component_log_group_names[each.key]
-          awslogs-region        = split(":", aws_iam_role.task.arn)[3]
+          awslogs-region        = var.aws_region
           awslogs-stream-prefix = each.key
         }
       }
@@ -203,14 +415,25 @@ resource "aws_ecs_task_definition" "service" {
 resource "aws_ecs_service" "service" {
   for_each = var.component_image_refs
 
-  depends_on = [aws_iam_service_linked_role.ecs]
+  depends_on = [aws_iam_service_linked_role.ecs, aws_lb_listener.http, aws_lb_listener.https]
 
-  name                   = "${var.environment_name}-${each.key}"
-  cluster                = var.ecs_cluster_name
-  task_definition        = aws_ecs_task_definition.service[each.key].arn
-  desired_count          = lookup(var.desired_counts, each.key, 0)
-  launch_type            = "FARGATE"
-  enable_execute_command = false
+  name                              = "${var.environment_name}-${each.key}"
+  cluster                           = var.ecs_cluster_name
+  task_definition                   = aws_ecs_task_definition.service[each.key].arn
+  desired_count                     = lookup(var.desired_counts, each.key, 0)
+  launch_type                       = "FARGATE"
+  enable_execute_command            = false
+  health_check_grace_period_seconds = local.public_ingress_enabled ? 120 : null
+
+  dynamic "load_balancer" {
+    for_each = local.public_ingress_enabled ? [each.key] : []
+
+    content {
+      target_group_arn = aws_lb_target_group.service[load_balancer.value].arn
+      container_name   = load_balancer.value
+      container_port   = var.component_ports[load_balancer.value]
+    }
+  }
 
   network_configuration {
     assign_public_ip = true

@@ -27,3 +27,13 @@ output "runtime_ecs_task_definition_arns" {
   description = "Scaffolded ECS task definition ARNs keyed by deploy component name."
   value       = module.test_runtime.ecs_task_definition_arns
 }
+
+output "runtime_public_alb_dns_name" {
+  description = "DNS name of the shared public ALB when ingress is enabled."
+  value       = module.test_runtime.public_alb_dns_name
+}
+
+output "runtime_public_component_hostnames" {
+  description = "Public hostnames keyed by deploy component name when ingress is enabled."
+  value       = module.test_runtime.public_component_hostnames
+}

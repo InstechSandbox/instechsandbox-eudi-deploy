@@ -59,11 +59,59 @@ variable "component_ports" {
   description = "Container ports keyed by deploy component name."
   type        = map(number)
   default = {
-    issuer-auth-server = 5000
+    issuer-auth-server = 5001
     issuer-backend     = 5000
     issuer-frontend    = 5000
     verifier-backend   = 8080
     verifier-ui        = 4300
+  }
+}
+
+variable "public_ingress_enabled" {
+  description = "Whether to create the shared public ALB, ACM certificate wiring, and Route 53 aliases for the runtime scaffold."
+  type        = bool
+  default     = false
+}
+
+variable "public_base_domain" {
+  description = "Base public DNS suffix for exposed runtime hosts, for example test.example.com."
+  type        = string
+  default     = ""
+}
+
+variable "public_hosted_zone_id" {
+  description = "Route 53 hosted zone id used for public DNS validation and alias records."
+  type        = string
+  default     = ""
+}
+
+variable "public_certificate_arn" {
+  description = "Optional ACM certificate ARN to reuse instead of requesting a new certificate."
+  type        = string
+  default     = ""
+}
+
+variable "component_public_subdomains" {
+  description = "Public subdomains keyed by deploy component name when the shared public ingress is enabled."
+  type        = map(string)
+  default = {
+    issuer-auth-server = "auth"
+    issuer-backend     = "issuer-api"
+    issuer-frontend    = "issuer"
+    verifier-backend   = "verifier-api"
+    verifier-ui        = "verifier"
+  }
+}
+
+variable "component_health_check_paths" {
+  description = "ALB target-group health-check paths keyed by deploy component name."
+  type        = map(string)
+  default = {
+    issuer-auth-server = "/.well-known/openid-configuration"
+    issuer-backend     = "/"
+    issuer-frontend    = "/"
+    verifier-backend   = "/actuator/health"
+    verifier-ui        = "/"
   }
 }
 

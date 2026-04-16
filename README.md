@@ -89,11 +89,30 @@ This runtime scaffold intentionally consumes immutable image references from the
 - ECS task execution and task roles
 - ECS task definitions and ECS services for the five phase-1 components
 
+When you are ready to expose the runtime publicly, the same runtime root can also create one shared public ALB plus Route 53 aliases and ACM certificate wiring for the five component hostnames. That keeps the always-on ingress footprint to a single load balancer instead of one public entry point per service.
+
+That shared ALB path is also the durable-name strategy for this stream. Public users and mobile wallets should resolve stable Route 53 hostnames that alias to the ALB, not per-task public IPs. Do not treat ECS task public addresses as durable endpoints, and do not plan around attaching Elastic IPs to individual services as the default public naming model.
+
 By default, the workflow renders Terraform variables from the deployment manifest and applies the ECS services with `desired_count = 0` for every component.
 
 That means the runtime scaffold is real and reviewable, but does not start always-on application tasks until the runtime configuration and secret contract for each service is intentionally wired.
 
 The runtime workflow also supports a checked-in runtime configuration manifest. That contract carries per-service plain environment variables and secret references so configuration can be reviewed explicitly instead of being implied by image rebuilds.
+
+The checked-in runtime configuration manifest may also carry review metadata such as required environment keys, required secrets, service dependencies, and current blockers. The renderer only injects the `environment` and `secrets` maps into ECS task definitions, so unresolved cloud inputs should stay out of those two maps until DNS, ingress, and secret storage are actually provisioned.
+
+The runtime config contract can also carry a per-component `desired_count`. The tfvars renderer defaults every service to `0`, but a generated or reviewed runtime-config manifest can intentionally raise selected components above zero when you are ready to activate a specific public slice.
+
+The public ingress path is intentionally input-driven. Enable it only when you have a delegated Route 53 hosted zone and either:
+
+- provide `public-base-domain` plus `public-hosted-zone-id` so Terraform can request and DNS-validate an ACM certificate for the component hostnames, or
+- provide `public-certificate-arn` if certificate issuance is already handled elsewhere.
+
+To reduce manual assembly, the runtime workflow can also generate a runtime-config manifest directly from the chosen `public-base-domain` plus one of three profiles:
+
+- `verifier-first`: starts the verifier backend and verifier UI with public URLs derived from the base domain
+- `issuer-first`: starts the issuer auth server, backend, and frontend with public URLs derived from the base domain
+- `full-public-demo`: starts the full five-component slice with public URLs derived from the base domain
 
 For cloud-facing TLS, the intended direction is not to copy the local self-signed certificate model into AWS. The cloud path should use Route 53 plus ACM-managed certificates on public entry points, with service configuration and secret material injected explicitly at runtime.
 
