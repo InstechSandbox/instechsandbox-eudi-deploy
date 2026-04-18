@@ -25,6 +25,10 @@ DEPLOY_REPO_SUBJECTS=(
   "repo:${DEPLOY_GITHUB_OWNER}/instechsandbox-eudi-deploy:ref:refs/heads/wip/cloud-build"
 )
 
+DEPLOY_ROLE_SUBJECTS=(
+  "${DEPLOY_REPO_SUBJECTS[@]}"
+)
+
 PUBLISH_REPO_SUBJECTS=(
 )
 
@@ -32,7 +36,7 @@ IFS=',' read -r -a publish_github_owners <<< "$PUBLISH_GITHUB_OWNERS"
 for publish_owner in "${publish_github_owners[@]}"; do
   publish_owner="${publish_owner//[[:space:]]/}"
   [[ -z "$publish_owner" ]] && continue
-  PUBLISH_REPO_SUBJECTS+=(
+  repo_subjects=(
     "repo:${publish_owner}/eudi-srv-issuer-oidc-py:ref:refs/heads/main"
     "repo:${publish_owner}/eudi-srv-web-issuing-eudiw-py:ref:refs/heads/main"
     "repo:${publish_owner}/eudi-srv-web-issuing-frontend-eudiw-py:ref:refs/heads/main"
@@ -44,6 +48,8 @@ for publish_owner in "${publish_github_owners[@]}"; do
     "repo:${publish_owner}/av-srv-web-verifier-endpoint-23220-4-kt:ref:refs/heads/wip/cloud-build"
     "repo:${publish_owner}/eudi-web-verifier:ref:refs/heads/wip/cloud-build"
   )
+  PUBLISH_REPO_SUBJECTS+=("${repo_subjects[@]}")
+  DEPLOY_ROLE_SUBJECTS+=("${repo_subjects[@]}")
 done
 
 tmp_dir="$(mktemp -d)"
@@ -371,7 +377,7 @@ ensure_oidc_provider
 ensure_state_bucket
 ensure_lock_table
 
-write_trust_policy "$DEPLOY_ROLE_NAME" "${DEPLOY_REPO_SUBJECTS[@]}"
+write_trust_policy "$DEPLOY_ROLE_NAME" "${DEPLOY_ROLE_SUBJECTS[@]}"
 write_trust_policy "$PUBLISH_ROLE_NAME" "${PUBLISH_REPO_SUBJECTS[@]}"
 write_deploy_policy
 write_publish_policy

@@ -57,6 +57,11 @@ The bootstrap script uses these defaults unless you override them as environment
 - `DEPLOY_ROLE_NAME=GitHubActionsInstechSandboxDeploy`
 - `PUBLISH_ROLE_NAME=GitHubActionsInstechSandboxPublish`
 
+The resulting trust model is intentionally split this way:
+
+- the publish role trusts the five deployable service repositories on `main` and `wip/cloud-build`
+- the deploy role trusts both `instechsandbox-eudi-deploy` and those same service repositories, because the shared reusable runtime-deploy workflow is called from the service repositories and therefore presents the caller repository identity to AWS OIDC
+
 ## Run The Bootstrap
 
 From [instechsandbox-eudi-deploy](instechsandbox-eudi-deploy):
