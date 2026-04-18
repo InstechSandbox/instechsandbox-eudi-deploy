@@ -1,6 +1,99 @@
 name: Deploy Test Runtime Scaffold
 
 on:
+  workflow_call:
+    inputs:
+      aws-region:
+        description: AWS region for the shared test runtime scaffold.
+        required: true
+        type: string
+      aws-role-arn:
+        description: AWS IAM role ARN to assume through GitHub OIDC.
+        required: true
+        type: string
+      runtime-backend-bucket:
+        description: S3 bucket for the runtime Terraform state.
+        required: true
+        type: string
+      runtime-backend-key:
+        description: S3 object key for the runtime Terraform state.
+        required: false
+        type: string
+        default: iac/environments/test-runtime/terraform.tfstate
+      runtime-backend-dynamodb-table:
+        description: Optional DynamoDB table for runtime Terraform state locking.
+        required: false
+        type: string
+        default: ''
+      foundation-state-bucket:
+        description: S3 bucket holding the foundation Terraform state.
+        required: true
+        type: string
+      foundation-state-key:
+        description: S3 object key for the foundation Terraform state.
+        required: false
+        type: string
+        default: iac/environments/test/terraform.tfstate
+      manifest-path:
+        description: Deployment manifest to consume.
+        required: false
+        type: string
+        default: deploy/manifests/test/test-environment.json
+      runtime-config-path:
+        description: Optional runtime configuration manifest with per-component environment variables and secret references.
+        required: false
+        type: string
+        default: deploy/manifests/test/test-runtime-config.json
+      runtime-config-profile:
+        description: Optional generated runtime profile to render from the base domain. Supported values are verifier-first, issuer-first, and full-public-demo.
+        required: false
+        type: string
+        default: ''
+      public-ingress-enabled:
+        description: Whether to create the shared public ALB, ACM certificate wiring, and Route 53 aliases.
+        required: false
+        type: string
+        default: 'false'
+      public-base-domain:
+        description: Base public DNS suffix for runtime hosts, for example test.example.com.
+        required: false
+        type: string
+        default: ''
+      public-hosted-zone-id:
+        description: Route 53 hosted zone id used for DNS validation and alias records.
+        required: false
+        type: string
+        default: ''
+      public-certificate-arn:
+        description: Optional ACM certificate ARN to reuse instead of requesting a new one.
+        required: false
+        type: string
+        default: ''
+      issuer-auth-server-ref:
+        description: Optional immutable image reference for issuer auth server.
+        required: false
+        type: string
+        default: ''
+      issuer-backend-ref:
+        description: Optional immutable image reference for issuer backend.
+        required: false
+        type: string
+        default: ''
+      issuer-frontend-ref:
+        description: Optional immutable image reference for issuer frontend.
+        required: false
+        type: string
+        default: ''
+      verifier-backend-ref:
+        description: Optional immutable image reference for verifier backend.
+        required: false
+        type: string
+        default: ''
+      verifier-ui-ref:
+        description: Optional immutable image reference for verifier UI.
+        required: false
+        type: string
+        default: ''
   workflow_dispatch:
     inputs:
       aws-region:
@@ -84,6 +177,10 @@ permissions:
   contents: read
   id-token: write
 
+concurrency:
+  group: test-runtime-scaffold
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
@@ -94,6 +191,9 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+        with:
+          repository: InstechSandbox/instechsandbox-eudi-deploy
+          ref: main
 
       - name: Resolve runtime manifest path
         id: manifest
@@ -123,10 +223,29 @@ jobs:
             echo "manifest-source=repository-file" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-region: ${{ inputs.aws-region }}
+          role-to-assume: ${{ inputs.aws-role-arn }}
+
+      - name: Resolve artifact references to immutable digests
+        id: resolved-manifest
+        env:
+          MANIFEST_PATH: ${{ steps.manifest.outputs.manifest-path }}
+          AWS_REGION: ${{ inputs.aws-region }}
+        run: |
+          resolved_manifest="$RUNNER_TEMP/test-runtime.resolved.json"
+          python3 deploy/scripts/resolve_test_environment_artifact_refs.py \
+            --manifest "$MANIFEST_PATH" \
+            --aws-region "$AWS_REGION" \
+            --output "$resolved_manifest"
+          echo "manifest-path=$resolved_manifest" >> "$GITHUB_OUTPUT"
+
       - name: Render runtime tfvars
         id: runtime-config
         env:
-          MANIFEST_PATH: ${{ steps.manifest.outputs.manifest-path }}
+          MANIFEST_PATH: ${{ steps.resolved-manifest.outputs.manifest-path }}
           RUNTIME_CONFIG_INPUT_PATH: ${{ inputs.runtime-config-path }}
           RUNTIME_CONFIG_PROFILE: ${{ inputs.runtime-config-profile }}
           PUBLIC_BASE_DOMAIN: ${{ inputs.public-base-domain }}
@@ -154,12 +273,6 @@ jobs:
             --manifest "$MANIFEST_PATH" \
             --runtime-config "$runtime_config_path" \
             --output "$RUNNER_TEMP/test-runtime.auto.tfvars.json"
-
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
-        with:
-          aws-region: ${{ inputs.aws-region }}
-          role-to-assume: ${{ inputs.aws-role-arn }}
 
       - name: Set up Terraform
         uses: hashicorp/setup-terraform@v3
@@ -224,6 +337,7 @@ jobs:
           AWS_REGION: ${{ inputs.aws-region }}
           RUNTIME_CONFIG_PATH: ${{ steps.runtime-config.outputs.runtime-config-path }}
           RUNTIME_CONFIG_PROFILE: ${{ inputs.runtime-config-profile }}
+          RESOLVED_MANIFEST_PATH: ${{ steps.resolved-manifest.outputs.manifest-path }}
         run: |
           python3 - <<'PY'
           import json
@@ -239,6 +353,7 @@ jobs:
               handle.write("## Test Runtime Scaffold\n\n")
               handle.write(f"- AWS region: {os.environ['AWS_REGION']}\n")
               handle.write(f"- Manifest source: {os.environ['MANIFEST_SOURCE']}\n")
+              handle.write(f"- Resolved manifest: {os.environ['RESOLVED_MANIFEST_PATH']}\n")
               handle.write(f"- Runtime config: {os.environ['RUNTIME_CONFIG_PATH']}\n")
               handle.write(f"- Runtime config profile: {os.environ['RUNTIME_CONFIG_PROFILE'] or 'repository-file'}\n")
               handle.write(f"- Runtime VPC: {value('runtime_vpc_id')}\n")
