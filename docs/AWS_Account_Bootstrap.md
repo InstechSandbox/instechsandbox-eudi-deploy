@@ -61,6 +61,7 @@ The resulting trust model is intentionally split this way:
 
 - the publish role trusts the five deployable service repositories on `main` and `wip/cloud-build`
 - the deploy role trusts both `instechsandbox-eudi-deploy` and those same service repositories, because the shared reusable runtime-deploy workflow is called from the service repositories and therefore presents the caller repository identity to AWS OIDC
+- the IAM trust policy uses one wildcard OIDC subject per allowed repository, for example `repo:InstechSandbox/eudi-srv-web-issuing-eudiw-py:*`, because enumerating individual branch refs for all caller repos can exceed the AWS `ACLSizePerRole` quota
 
 ## Run The Bootstrap
 

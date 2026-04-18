@@ -21,8 +21,7 @@ OIDC_PROVIDER_URL="${OIDC_PROVIDER_URL:-https://token.actions.githubusercontent.
 OIDC_THUMBPRINT="${OIDC_THUMBPRINT:-6938fd4d98bab03faadb97b34396831e3780aea1}"
 
 DEPLOY_REPO_SUBJECTS=(
-  "repo:${DEPLOY_GITHUB_OWNER}/instechsandbox-eudi-deploy:ref:refs/heads/main"
-  "repo:${DEPLOY_GITHUB_OWNER}/instechsandbox-eudi-deploy:ref:refs/heads/wip/cloud-build"
+  "repo:${DEPLOY_GITHUB_OWNER}/instechsandbox-eudi-deploy:*"
 )
 
 DEPLOY_ROLE_SUBJECTS=(
@@ -37,16 +36,11 @@ for publish_owner in "${publish_github_owners[@]}"; do
   publish_owner="${publish_owner//[[:space:]]/}"
   [[ -z "$publish_owner" ]] && continue
   repo_subjects=(
-    "repo:${publish_owner}/eudi-srv-issuer-oidc-py:ref:refs/heads/main"
-    "repo:${publish_owner}/eudi-srv-web-issuing-eudiw-py:ref:refs/heads/main"
-    "repo:${publish_owner}/eudi-srv-web-issuing-frontend-eudiw-py:ref:refs/heads/main"
-    "repo:${publish_owner}/av-srv-web-verifier-endpoint-23220-4-kt:ref:refs/heads/main"
-    "repo:${publish_owner}/eudi-web-verifier:ref:refs/heads/main"
-    "repo:${publish_owner}/eudi-srv-issuer-oidc-py:ref:refs/heads/wip/cloud-build"
-    "repo:${publish_owner}/eudi-srv-web-issuing-eudiw-py:ref:refs/heads/wip/cloud-build"
-    "repo:${publish_owner}/eudi-srv-web-issuing-frontend-eudiw-py:ref:refs/heads/wip/cloud-build"
-    "repo:${publish_owner}/av-srv-web-verifier-endpoint-23220-4-kt:ref:refs/heads/wip/cloud-build"
-    "repo:${publish_owner}/eudi-web-verifier:ref:refs/heads/wip/cloud-build"
+    "repo:${publish_owner}/eudi-srv-issuer-oidc-py:*"
+    "repo:${publish_owner}/eudi-srv-web-issuing-eudiw-py:*"
+    "repo:${publish_owner}/eudi-srv-web-issuing-frontend-eudiw-py:*"
+    "repo:${publish_owner}/av-srv-web-verifier-endpoint-23220-4-kt:*"
+    "repo:${publish_owner}/eudi-web-verifier:*"
   )
   PUBLISH_REPO_SUBJECTS+=("${repo_subjects[@]}")
   DEPLOY_ROLE_SUBJECTS+=("${repo_subjects[@]}")
