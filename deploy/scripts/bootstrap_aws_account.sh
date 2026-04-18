@@ -257,6 +257,7 @@ write_deploy_policy() {
         "route53:ListHostedZonesByName",
         "ecr:CreateRepository",
         "ecr:DeleteRepository",
+        "ecr:DescribeImages",
         "ecr:DescribeRepositories",
         "ecr:GetLifecyclePolicy",
         "ecr:ListTagsForResource",
