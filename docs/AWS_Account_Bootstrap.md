@@ -64,6 +64,7 @@ The resulting trust model is intentionally split this way:
 - the IAM trust policy uses one wildcard OIDC subject per allowed repository, for example `repo:InstechSandbox/eudi-srv-web-issuing-eudiw-py:*`, because enumerating individual branch refs for all caller repos can exceed the AWS `ACLSizePerRole` quota
 - the deploy role policy also needs `ecr:DescribeImages`, because the runtime deploy resolves every component ref to an immutable digest before Terraform renders the runtime tfvars
 - the deploy role policy also needs Route 53 record-listing and ELB attribute-read permissions, because Terraform plan refresh reads existing DNS records, listener attributes, and target-group attributes before deciding what to change
+- the deploy role policy also needs IAM inline-role-policy read and write permissions such as `iam:GetRolePolicy` and `iam:PutRolePolicy`, because the runtime scaffold now manages the shared ECS execution role policy for runtime Parameter Store secrets
 
 ## Run The Bootstrap
 

@@ -291,6 +291,7 @@ write_deploy_policy() {
         "iam:DeleteServiceLinkedRole",
         "iam:DetachRolePolicy",
         "iam:GetRole",
+        "iam:GetRolePolicy",
         "iam:GetServiceLinkedRoleDeletionStatus",
         "iam:ListAttachedRolePolicies",
         "iam:ListRolePolicies",
