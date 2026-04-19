@@ -53,13 +53,13 @@
         "WALLET_TEST_URL"
       ],
       "required_secrets": [
-        "CREDENTIAL_KEY",
         "EIDAS_NODE_CLIENT_SECRET",
         "EE_BASIC_AUTHORIZATION_HEADER",
-        "NONCE_KEY",
-        "PRIVKEY_PATH",
         "PT_CLIENT_SECRET",
-        "REVOCATION_API_KEY"
+        "REVOCATION_API_KEY",
+        "UTOPIA_SIGNER_CERT_DER_BASE64",
+        "UTOPIA_SIGNER_CERT_PEM",
+        "UTOPIA_SIGNER_KEY_PEM"
       ],
       "dependencies": [
         "issuer-auth-server",
@@ -68,7 +68,7 @@
       ],
       "blockers": [
         "Decide the authoritative cloud listener contract because Docker packaging is plain HTTP on port 5000 while the local helper path runs HTTPS on 5002.",
-        "Replace local-stack URLs, local filesystem paths, and TLS-disable defaults from app/.env.example with cloud addresses and trust settings.",
+        "Replace local-stack URLs and TLS-disable defaults from app/.env.example with cloud addresses and trust settings, and inject the reviewed Utopia signer material through ECS secret references instead of relying on ignored local files.",
         "Keep the backend at a single replica until the filesystem Flask session state and in-process SessionManager state move to a shared store or sticky-session design."
       ]
     },

@@ -84,20 +84,26 @@ def render_profile(config: dict, base_domain: str, profile: str) -> dict:
         }
         components["issuer-auth-server"]["desired_count"] = 1
         components["issuer-backend"]["environment"] = {
+            "ALLOW_LOCAL_UTOPIA_SIGNER_FALLBACK": "true",
             "ALLOW_MISSING_REVOCATION_DATA": "true",
             "AUTH_SERVER_INTERNAL_URL": auth_url,
             "AUTH_SERVER_VERIFY_TLS": "true",
-            "CREDENTIAL_KEY": "/app/local/privKey/credential_request_ec.pem",
+            "CREDENTIAL_KEY": "/tmp/eudiw/pid-issuer-runtime/privKey/credential_request_ec.pem",
             "DEFAULT_FRONTEND_URL": issuer_url,
             "DYNAMIC_PRESENTATION_URL": f"{verifier_url}/ui/presentations/",
-            "NONCE_KEY": "/app/local/privKey/nonce_rsa2048.pem",
-            "PRIVKEY_PATH": "/app/local/privKey/",
+            "NONCE_KEY": "/tmp/eudiw/pid-issuer-runtime/privKey/nonce_rsa2048.pem",
+            "PRIVKEY_PATH": "/tmp/eudiw/pid-issuer-runtime/privKey/",
             "REVOCATION_SERVICE_URL": f"{issuer_api_url}/token_status_list/take",
             "REVOKE_SERVICE_URL": f"{issuer_api_url}/token_status_list/set",
             "SERVICE_URL": issuer_api_url,
             "SERVICE_VERIFY_TLS": "true",
-            "TRUSTED_CAS_PATH": "/app/local/cert/",
+            "TRUSTED_CAS_PATH": "/tmp/eudiw/pid-issuer-runtime/cert/",
             "VERIFY_USER_ENDPOINT": f"{auth_url}/verify/user",
+        }
+        components["issuer-backend"]["secrets"] = {
+            "UTOPIA_SIGNER_CERT_DER_BASE64": "/test/runtime/issuer-backend/utopia_signer_cert_der_base64",
+            "UTOPIA_SIGNER_CERT_PEM": "/test/runtime/issuer-backend/utopia_signer_cert_pem",
+            "UTOPIA_SIGNER_KEY_PEM": "/test/runtime/issuer-backend/utopia_signer_key_pem",
         }
         components["issuer-backend"]["desired_count"] = 1
         components["issuer-frontend"]["environment"] = {
