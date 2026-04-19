@@ -41,6 +41,11 @@ def parse_args() -> argparse.Namespace:
         "--runtime-config",
         help="Optional runtime configuration manifest with per-component environment variables and secret references.",
     )
+    parser.add_argument(
+        "--allow-zero-desired-counts",
+        action="store_true",
+        help="Allow a runtime config that leaves every component at desired_count=0.",
+    )
     parser.add_argument("--output", required=True, help="Output tfvars JSON path.")
     return parser.parse_args()
 
@@ -88,6 +93,12 @@ def main() -> None:
         desired_counts[name] = component_runtime.get("desired_count", 0)
         component_environment_variables[name] = component_runtime.get("environment", {})
         component_secret_references[name] = component_runtime.get("secrets", {})
+
+    if not args.allow_zero_desired_counts and sum(desired_counts.values()) == 0:
+        raise SystemExit(
+            "Runtime config leaves every component at desired_count=0. "
+            "Choose a runtime profile or pass --allow-zero-desired-counts for an intentional scale-down."
+        )
 
     output = {
         "component_image_refs": component_image_refs,
