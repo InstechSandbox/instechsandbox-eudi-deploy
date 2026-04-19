@@ -415,15 +415,16 @@ resource "aws_ecs_task_definition" "service" {
 resource "aws_ecs_service" "service" {
   for_each = var.component_image_refs
 
+  health_check_grace_period_seconds = local.public_ingress_enabled ? (each.key == "verifier-backend" ? 240 : 120) : null
+
   depends_on = [aws_iam_service_linked_role.ecs, aws_lb_listener.http, aws_lb_listener.https]
 
-  name                              = "${var.environment_name}-${each.key}"
-  cluster                           = var.ecs_cluster_name
-  task_definition                   = aws_ecs_task_definition.service[each.key].arn
-  desired_count                     = lookup(var.desired_counts, each.key, 0)
-  launch_type                       = "FARGATE"
-  enable_execute_command            = false
-  health_check_grace_period_seconds = local.public_ingress_enabled ? 120 : null
+  name                   = "${var.environment_name}-${each.key}"
+  cluster                = var.ecs_cluster_name
+  task_definition        = aws_ecs_task_definition.service[each.key].arn
+  desired_count          = lookup(var.desired_counts, each.key, 0)
+  launch_type            = "FARGATE"
+  enable_execute_command = false
 
   dynamic "load_balancer" {
     for_each = local.public_ingress_enabled ? [each.key] : []
