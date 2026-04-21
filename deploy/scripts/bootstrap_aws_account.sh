@@ -254,6 +254,8 @@ write_deploy_policy() {
         "elasticloadbalancing:RegisterTargets",
         "elasticloadbalancing:RemoveTags",
         "route53:ChangeResourceRecordSets",
+        "route53:CreateHostedZone",
+        "route53:DeleteHostedZone",
         "route53:GetChange",
         "route53:GetHostedZone",
         "route53:ListHostedZonesByName",
