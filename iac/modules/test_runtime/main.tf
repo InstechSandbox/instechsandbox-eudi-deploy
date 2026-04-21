@@ -5,6 +5,7 @@ data "aws_availability_zones" "available" {
 locals {
   component_names        = sort(keys(var.component_image_refs))
   public_ingress_enabled = var.public_ingress_enabled && var.public_base_domain != "" && var.public_hosted_zone_id != ""
+  private_dns_namespace  = "${var.environment_name}.runtime.internal"
   distinct_ports = distinct([
     for component_name in local.component_names : var.component_ports[component_name]
     if contains(keys(var.component_ports), component_name)
@@ -36,6 +37,41 @@ locals {
     for component_name in local.component_names :
     component_name => lookup(var.component_health_check_paths, component_name, "/")
   }
+}
+
+resource "aws_service_discovery_private_dns_namespace" "runtime" {
+  name        = local.private_dns_namespace
+  description = "Private DNS namespace for the shared ECS runtime scaffold"
+  vpc         = aws_vpc.this.id
+
+  tags = merge(var.tags, {
+    Name = "${var.environment_name}-runtime-private-dns"
+  })
+}
+
+resource "aws_service_discovery_service" "component" {
+  for_each = var.component_image_refs
+
+  name = "${var.environment_name}-${each.key}"
+
+  dns_config {
+    namespace_id = aws_service_discovery_private_dns_namespace.runtime.id
+
+    dns_records {
+      ttl  = 10
+      type = "A"
+    }
+
+    routing_policy = "MULTIVALUE"
+  }
+
+  health_check_custom_config {
+    failure_threshold = 1
+  }
+
+  tags = merge(var.tags, {
+    Name = "${var.environment_name}-${each.key}-discovery"
+  })
 }
 
 resource "aws_vpc" "this" {
@@ -469,6 +505,10 @@ resource "aws_ecs_service" "service" {
     assign_public_ip = true
     subnets          = [for subnet in aws_subnet.public : subnet.id]
     security_groups  = [aws_security_group.runtime.id]
+  }
+
+  service_registries {
+    registry_arn = aws_service_discovery_service.component[each.key].arn
   }
 
   tags = merge(var.tags, {

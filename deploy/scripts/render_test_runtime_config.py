@@ -48,6 +48,7 @@ def render_profile(config: dict, base_domain: str, profile: str) -> dict:
     issuer_api_url = f"https://issuer-api.{base_domain}"
     verifier_url = f"https://verifier.{base_domain}"
     verifier_api_url = f"https://verifier-api.{base_domain}"
+    verifier_backend_internal_url = "http://test-verifier-backend.test.runtime.internal:8080"
 
     if profile in {"verifier-first", "full-public-demo"}:
         components["verifier-backend"]["environment"] = {
@@ -72,7 +73,7 @@ def render_profile(config: dict, base_domain: str, profile: str) -> dict:
         }
         components["verifier-backend"]["desired_count"] = 1
         components["verifier-ui"]["environment"] = {
-            "HOST_API": verifier_api_url,
+            "HOST_API": verifier_backend_internal_url,
         }
         components["verifier-ui"]["desired_count"] = 1
 
