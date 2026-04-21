@@ -296,6 +296,7 @@ write_deploy_policy() {
         "servicediscovery:ListInstances",
         "servicediscovery:ListNamespaces",
         "servicediscovery:ListServices",
+        "servicediscovery:ListTagsForResource",
         "servicediscovery:RegisterInstance",
         "servicediscovery:TagResource",
         "servicediscovery:UntagResource",
