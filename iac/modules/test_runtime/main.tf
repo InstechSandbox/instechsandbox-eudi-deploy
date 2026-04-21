@@ -155,6 +155,18 @@ resource "aws_vpc_security_group_ingress_rule" "service_cidr" {
   ip_protocol       = "tcp"
 }
 
+resource "aws_vpc_security_group_ingress_rule" "service_runtime" {
+  for_each = {
+    for port in local.distinct_ports : tostring(port) => port
+  }
+
+  security_group_id            = aws_security_group.runtime.id
+  referenced_security_group_id = aws_security_group.runtime.id
+  from_port                    = each.value
+  to_port                      = each.value
+  ip_protocol                  = "tcp"
+}
+
 resource "aws_security_group" "public_alb" {
   count = local.public_ingress_enabled ? 1 : 0
 
