@@ -71,7 +71,7 @@ At the current baseline, that workflow is explicitly a bootstrap path:
 - it applies the Terraform root in `iac/environments/test`
 - it defaults to `terraform init -backend=false` when no backend bucket is provided
 - it can switch to an S3 backend when you provide `backend-bucket` and optional `backend-dynamodb-table` workflow inputs
-- it uploads local `terraform.tfstate` plus Terraform outputs in bootstrap mode, or Terraform outputs only in remote-backend mode
+- it uploads Terraform outputs only; bootstrap-local state remains local to the workflow runner and is not published as an artifact
 - it takes the AWS role ARN as a required workflow-dispatch input
 
 That is sufficient for the first shared-environment foundation deployment, while still allowing a controlled transition to remote state once the backend resources exist.
@@ -133,3 +133,4 @@ Operationally, the intended model is:
 - bootstrap the blank AWS account once from a local admin shell
 - then use GitHub Actions as the standard path for foundation apply, image publication, and later deployment steps
 - keep local development focused on fast application and protocol iteration rather than reproducing cloud orchestration locally
+
