@@ -122,14 +122,12 @@ jobs:
         run: |
           terraform output -json > terraform-outputs.json
 
-      - name: Upload local Terraform state and outputs
+      - name: Upload local Terraform outputs
         if: steps.aws.outputs.backend-mode == 'local-bootstrap'
         uses: actions/upload-artifact@v4
         with:
-          name: test-foundation-bootstrap-state
+          name: test-foundation-bootstrap-outputs
           path: |
-            iac/environments/test/terraform.tfstate
-            iac/environments/test/terraform.tfstate.backup
             iac/environments/test/terraform-outputs.json
           if-no-files-found: warn
 
@@ -173,7 +171,7 @@ jobs:
                       handle.write(f"- Backend lock table: {os.environ['BACKEND_DYNAMODB_TABLE']}\n")
                   handle.write("- Uploaded artifacts: terraform-outputs.json\n")
               else:
-                  handle.write("- Uploaded artifacts: terraform.tfstate, terraform-outputs.json\n")
+                  handle.write("- Uploaded artifacts: terraform-outputs.json\n")
               handle.write("- ECS cluster: {}\n".format(value("ecs_cluster_name")))
               handle.write("- ECR repositories: {}\n".format(value("ecr_repository_names")))
               handle.write("- CloudWatch log groups: {}\n".format(value("cloudwatch_log_group_names")))
